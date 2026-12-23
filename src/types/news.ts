@@ -19,6 +19,13 @@ export interface Article {
   isOpinion?: boolean;
   isFeatured?: boolean;
   views?: number;
+  tags?: string[];
+  seo?: {
+    metaTitle?: string;
+    metaDescription?: string;
+    keywords?: string;
+    ogImage?: string;
+  };
 }
 
 export interface VisualStory {

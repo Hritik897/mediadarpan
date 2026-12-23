@@ -1,4 +1,5 @@
 import React from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Clock, MapPin } from "lucide-react";
@@ -13,12 +14,55 @@ import {
 } from "@/components/widgets/SidebarWidgets";
 import {
   ALL_ARTICLES,
-  EDITORS_PICKS_ARTICLES,
-  getArticleBySlug,
-  getArticlesByCategory,
   getArticleUrl,
-  MOST_READ_ARTICLES,
 } from "@/data/articles";
+import { AdSlot } from "@/components/AdSlot";
+import {
+  getActiveAdsByPlacement,
+  getEditorsPicks,
+  getMostReadArticles,
+  getPublishedArticleBySlug,
+  getPublishedArticlesByCategory,
+} from "@/lib/queries/cms";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ category: string; slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const article = await getPublishedArticleBySlug(slug);
+  if (!article) {
+    return { title: "Article Not Found | THE INTERNATIONAL POST" };
+  }
+
+  const title = article.seo?.metaTitle || article.title;
+  const description = article.seo?.metaDescription || article.excerpt;
+  const keywords = article.seo?.keywords
+    ? article.seo.keywords.split(",").map((k) => k.trim()).filter(Boolean)
+    : article.tags?.length
+    ? article.tags
+    : [article.category, article.author, "THE INTERNATIONAL POST"];
+  const ogImage = article.seo?.ogImage || article.image;
+
+  return {
+    title: `${title} | THE INTERNATIONAL POST`,
+    description,
+    keywords,
+    openGraph: {
+      title,
+      description,
+      type: "article",
+      images: ogImage ? [{ url: ogImage }] : [],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ogImage ? [ogImage] : [],
+    },
+  };
+}
 
 export default async function ArticleDetailPage({
   params,
@@ -26,22 +70,26 @@ export default async function ArticleDetailPage({
   params: Promise<{ category: string; slug: string }>;
 }) {
   const { category, slug } = await params;
-  const article = getArticleBySlug(slug) || ALL_ARTICLES[0];
+  const article = (await getPublishedArticleBySlug(slug)) || ALL_ARTICLES[0];
 
   if (!article) {
     notFound();
   }
 
-  const categoryPool = getArticlesByCategory(category).filter(
-    (a) => a.slug !== article.slug
-  );
+  const [rawCategoryPool, mostReadFallback, editorsPicks, inlineAds] = await Promise.all([
+    getPublishedArticlesByCategory(category),
+    getMostReadArticles(5),
+    getEditorsPicks(5),
+    getActiveAdsByPlacement("article_inline"),
+  ]);
+  const categoryPool = rawCategoryPool.filter((a) => a.slug !== article.slug);
   const related =
     categoryPool.length >= 2
       ? categoryPool.slice(0, 4)
       : ALL_ARTICLES.filter((a) => a.slug !== article.slug).slice(0, 4);
 
   const sidebarMostRead = (
-    categoryPool.length >= 5 ? categoryPool : MOST_READ_ARTICLES
+    categoryPool.length >= 5 ? categoryPool : mostReadFallback
   ).slice(0, 5);
 
   return (
@@ -132,6 +180,8 @@ export default async function ArticleDetailPage({
               ))}
             </div>
 
+            <AdSlot ad={inlineAds[0] || null} variant="inline" />
+
             {/* Bottom Author Bio Box */}
             <div className="border-t border-b border-[#e5e5e5] py-5 my-8 flex items-center gap-4">
               <div className="w-[52px] h-[52px] rounded-full bg-[#efefef] overflow-hidden shrink-0 flex items-center justify-center font-serif font-bold text-[18px] text-[#555555]">
@@ -190,7 +240,7 @@ export default async function ArticleDetailPage({
             />
             <SidebarArticleList
               title="EDITOR'S PICKS"
-              articles={EDITORS_PICKS_ARTICLES}
+              articles={editorsPicks}
             />
             <EPaperWidget />
           </aside>

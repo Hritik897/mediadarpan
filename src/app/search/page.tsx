@@ -2,11 +2,15 @@ import React from "react";
 import Link from "next/link";
 import { PageShell } from "@/components/PageShell";
 import {
-  EDITORS_PICKS_ARTICLES,
   getArticleUrl,
-  MOST_READ_ARTICLES,
-  searchArticles,
 } from "@/data/articles";
+import {
+  getEditorsPicks,
+  getMostReadArticles,
+  searchPublishedArticles,
+} from "@/lib/queries/cms";
+
+export const dynamic = "force-dynamic";
 import { SidebarArticleList } from "@/components/widgets/SidebarWidgets";
 
 export default async function SearchPage({
@@ -15,7 +19,11 @@ export default async function SearchPage({
   searchParams: Promise<{ q?: string }>;
 }) {
   const { q = "" } = await searchParams;
-  const results = searchArticles(q);
+  const [results, mostRead, editorsPicks] = await Promise.all([
+    searchPublishedArticles(q),
+    getMostReadArticles(5),
+    getEditorsPicks(5),
+  ]);
 
   return (
     <PageShell>
@@ -83,10 +91,10 @@ export default async function SearchPage({
           </div>
 
           <aside className="lg:col-span-4 space-y-[26px]">
-            <SidebarArticleList title="MOST READ" articles={MOST_READ_ARTICLES} />
+            <SidebarArticleList title="MOST READ" articles={mostRead} />
             <SidebarArticleList
               title="EDITOR'S PICKS"
-              articles={EDITORS_PICKS_ARTICLES}
+              articles={editorsPicks}
             />
           </aside>
         </div>

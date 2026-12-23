@@ -28,7 +28,108 @@ export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [loginEmail, setLoginEmail] = useState("");
-  const [loginSubmitted, setLoginSubmitted] = useState(false);
+  const [loginPassword, setLoginPassword] = useState("");
+  const [registerName, setRegisterName] = useState("");
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [authError, setAuthError] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
+  const [readerUser, setReaderUser] = useState<{
+    userId: string;
+    name: string;
+    email: string;
+    role: string;
+  } | null>(null);
+  const [currentDate, setCurrentDate] = useState("");
+  const [locationName, setLocationName] = useState("Kathmandu");
+  const [temperature, setTemperature] = useState<string>("15.1°C");
+  const [aqi, setAqi] = useState<number | null>(123);
+
+  useEffect(() => {
+    setCurrentDate(
+      new Date().toLocaleDateString("en-US", {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      })
+    );
+
+    const tzCity = Intl.DateTimeFormat()
+      .resolvedOptions()
+      .timeZone?.split("/")
+      .pop()
+      ?.replace(/_/g, " ");
+    if (tzCity) {
+      setLocationName(tzCity);
+    }
+
+    async function fetchWeatherAndLocation() {
+      try {
+        let lat = 27.7172;
+        let lon = 85.324;
+
+        if (navigator.geolocation) {
+          const pos = await new Promise<GeolocationPosition | null>((resolve) => {
+            navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), {
+              timeout: 4000,
+            });
+          });
+          if (pos) {
+            lat = pos.coords.latitude;
+            lon = pos.coords.longitude;
+            try {
+              const rev = await fetch(
+                `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`
+              );
+              if (rev.ok) {
+                const revData = await rev.json();
+                const city =
+                  revData.address?.city ||
+                  revData.address?.town ||
+                  revData.address?.village ||
+                  revData.address?.state;
+                if (city) setLocationName(city);
+              }
+            } catch {
+              // ignore reverse geocode error
+            }
+          }
+        }
+
+        const [wRes, aRes] = await Promise.all([
+          fetch(
+            `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`
+          ),
+          fetch(
+            `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=us_aqi`
+          ),
+        ]);
+        if (wRes.ok) {
+          const wData = await wRes.json();
+          if (wData.current_weather?.temperature !== undefined) {
+            setTemperature(`${wData.current_weather.temperature}°C`);
+          }
+        }
+        if (aRes.ok) {
+          const aData = await aRes.json();
+          if (aData.current?.us_aqi !== undefined) {
+            setAqi(Math.round(aData.current.us_aqi));
+          }
+        }
+      } catch {
+        // keep defaults
+      }
+    }
+
+    fetchWeatherAndLocation();
+
+    fetch("/api/reader/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.user) setReaderUser(data.user);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -122,13 +223,18 @@ export function SiteHeader() {
             <button
               type="button"
               onClick={() => {
-                setLoginSubmitted(false);
+                setAuthError("");
                 setLoginOpen(true);
               }}
               aria-label="Account login"
-              className="text-white hover:text-[#d4d4d4] transition-colors p-1"
+              className="inline-flex items-center gap-1.5 text-white hover:text-[#d4d4d4] transition-colors p-1"
             >
               <User className="w-[18px] h-[18px] fill-current" />
+              {readerUser && (
+                <span className="hidden sm:inline text-[12px] font-sans font-medium max-w-[110px] truncate">
+                  {readerUser.name.split(" ")[0]}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -285,8 +391,8 @@ export function SiteHeader() {
           <div className="grid grid-cols-1 md:grid-cols-12 items-end gap-3">
             {/* Date (Left) */}
             <div className="md:col-span-3 order-2 md:order-1 text-center md:text-left">
-              <p className="font-serif text-[13px] text-[#666666]">
-                Thursday, December 17, 2026
+              <p className="font-serif text-[13px] text-[#666666] min-h-[18px]">
+                {currentDate}
               </p>
             </div>
 
@@ -307,14 +413,14 @@ export function SiteHeader() {
                 className="inline-flex items-center gap-1.5 font-serif text-[12.5px] text-[#555555] hover:text-[#D42620]"
               >
                 <CloudSun className="w-[17px] h-[17px] text-[#d97706]" />
-                <span>15.12°C Kathmandu</span>
+                <span>{temperature} {locationName}</span>
               </Link>
               <Link
                 href="/airquality"
                 className="font-serif text-[12.5px] text-[#555555] hover:text-[#D42620]"
               >
-                Air Quality in Kathmandu:{" "}
-                <span className="font-bold text-[#FF9933]">123</span>
+                Air Quality in {locationName}:{" "}
+                <span className="font-bold text-[#FF9933]">{aqi ?? "—"}</span>
               </Link>
             </div>
           </div>
@@ -362,62 +468,184 @@ export function SiteHeader() {
                 Reader Account
               </p>
               <h3 className="font-serif text-[22px] font-bold text-black">
-                Sign in to THE INTERNATIONAL POST
+                {readerUser
+                  ? `Welcome, ${readerUser.name}`
+                  : authMode === "login"
+                  ? "Sign in to THE INTERNATIONAL POST"
+                  : "Create your Reader Account"}
               </h3>
             </div>
-            {loginSubmitted ? (
-              <div className="text-center py-4">
-                <p className="font-serif text-[15px] text-[#333333] mb-4">
-                  Welcome back! A sign-in verification link has been prepared for{" "}
-                  <strong>{loginEmail}</strong>.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setLoginOpen(false)}
-                  className="bg-black text-white px-6 py-2 text-[13px] font-sans uppercase tracking-wider hover:bg-[#D42620] transition-colors"
-                >
-                  Continue Reading
-                </button>
+            {readerUser ? (
+              <div className="text-center py-2 space-y-4">
+                <div className="bg-[#f8f8f8] border border-[#e5e5e5] p-4 text-left space-y-1">
+                  <p className="font-sans text-[13px] font-semibold text-black">
+                    {readerUser.name}
+                  </p>
+                  <p className="font-sans text-[12px] text-[#555555]">
+                    {readerUser.email}
+                  </p>
+                  <span className="inline-block mt-1 px-2 py-0.5 text-[10px] font-sans uppercase tracking-wider font-bold bg-[#141414] text-white">
+                    {readerUser.role}
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setLoginOpen(false)}
+                    className="flex-1 bg-black text-white px-4 py-2 text-[13px] font-sans uppercase tracking-wider hover:bg-[#333333] transition-colors"
+                  >
+                    Continue Reading
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await fetch("/api/reader/auth/logout", { method: "POST" });
+                      setReaderUser(null);
+                      setLoginEmail("");
+                      setLoginPassword("");
+                      setLoginOpen(false);
+                    }}
+                    className="px-4 py-2 text-[13px] font-sans uppercase tracking-wider border border-[#cccccc] text-[#333333] hover:border-[#D42620] hover:text-[#D42620] transition-colors"
+                  >
+                    Sign Out
+                  </button>
+                </div>
               </div>
             ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (loginEmail.trim()) setLoginSubmitted(true);
-                }}
-                className="space-y-4"
-              >
-                <div>
-                  <label className="block font-sans text-[12px] font-semibold text-[#333333] mb-1">
-                    Email address
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="reader@example.com"
-                    className="w-full border border-[#cccccc] px-3 py-2 text-[14px] font-sans focus:outline-none focus:border-black"
-                  />
+              <div>
+                <div className="flex border-b border-[#e5e5e5] mb-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode("login");
+                      setAuthError("");
+                    }}
+                    className={`flex-1 pb-2 text-[13px] font-sans font-semibold border-b-2 transition-colors ${
+                      authMode === "login"
+                        ? "border-[#D42620] text-black"
+                        : "border-transparent text-[#777777] hover:text-black"
+                    }`}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode("register");
+                      setAuthError("");
+                    }}
+                    className={`flex-1 pb-2 text-[13px] font-sans font-semibold border-b-2 transition-colors ${
+                      authMode === "register"
+                        ? "border-[#D42620] text-black"
+                        : "border-transparent text-[#777777] hover:text-black"
+                    }`}
+                  >
+                    Create Account
+                  </button>
                 </div>
-                <div>
-                  <label className="block font-sans text-[12px] font-semibold text-[#333333] mb-1">
-                    Password
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    placeholder="••••••••"
-                    className="w-full border border-[#cccccc] px-3 py-2 text-[14px] font-sans focus:outline-none focus:border-black"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="w-full bg-[#141414] hover:bg-[#D42620] text-white py-2.5 text-[14px] font-serif font-semibold transition-colors"
+
+                {authError && (
+                  <div className="mb-3 p-2.5 bg-red-50 border border-red-200 text-red-700 text-[12px] font-sans">
+                    {authError}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setAuthError("");
+                    setAuthLoading(true);
+                    try {
+                      const endpoint =
+                        authMode === "login"
+                          ? "/api/reader/auth/login"
+                          : "/api/reader/auth/register";
+                      const payload =
+                        authMode === "login"
+                          ? { email: loginEmail, password: loginPassword }
+                          : {
+                              name: registerName,
+                              email: loginEmail,
+                              password: loginPassword,
+                            };
+                      const res = await fetch(endpoint, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) {
+                        setAuthError(data.error || "Authentication failed.");
+                        return;
+                      }
+                      setReaderUser(data.user);
+                      setLoginPassword("");
+                      setRegisterName("");
+                      setLoginOpen(false);
+                    } catch {
+                      setAuthError("Network error. Please try again.");
+                    } finally {
+                      setAuthLoading(false);
+                    }
+                  }}
+                  className="space-y-4"
                 >
-                  Sign In
-                </button>
-              </form>
+                  {authMode === "register" && (
+                    <div>
+                      <label className="block font-sans text-[12px] font-semibold text-[#333333] mb-1">
+                        Full Name
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        value={registerName}
+                        onChange={(e) => setRegisterName(e.target.value)}
+                        placeholder="Your full name"
+                        className="w-full border border-[#cccccc] px-3 py-2 text-[14px] font-sans focus:outline-none focus:border-black"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label className="block font-sans text-[12px] font-semibold text-[#333333] mb-1">
+                      Email address
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      placeholder="reader@example.com"
+                      className="w-full border border-[#cccccc] px-3 py-2 text-[14px] font-sans focus:outline-none focus:border-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-sans text-[12px] font-semibold text-[#333333] mb-1">
+                      Password
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full border border-[#cccccc] px-3 py-2 text-[14px] font-sans focus:outline-none focus:border-black"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={authLoading}
+                    className="w-full bg-[#141414] hover:bg-[#D42620] text-white py-2.5 text-[14px] font-serif font-semibold transition-colors disabled:opacity-50"
+                  >
+                    {authLoading
+                      ? "Please wait..."
+                      : authMode === "login"
+                      ? "Sign In"
+                      : "Create Account"}
+                  </button>
+                </form>
+              </div>
             )}
           </div>
         </div>

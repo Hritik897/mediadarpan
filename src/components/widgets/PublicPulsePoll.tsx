@@ -6,20 +6,43 @@ import { PollData } from "@/types/news";
 export function PublicPulsePoll({ poll }: { poll: PollData }) {
   const [selectedId, setSelectedId] = useState<string>("");
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [votes, setVotes] = useState<Record<string, number>>(() =>
     Object.fromEntries(poll.options.map((o) => [o.id, o.votes]))
   );
 
   const totalVotes = Object.values(votes).reduce((acc, v) => acc + v, 0);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedId || submitted) return;
-    setVotes((prev) => ({
-      ...prev,
-      [selectedId]: (prev[selectedId] || 0) + 1,
-    }));
-    setSubmitted(true);
+    if (!selectedId || submitted || submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/polls/vote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pollId: poll.id, optionId: selectedId }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.poll?.options) {
+        setVotes(
+          Object.fromEntries(
+            data.poll.options.map((o: { id: string; votes: number }) => [
+              o.id,
+              o.votes,
+            ])
+          )
+        );
+      } else {
+        setVotes((prev) => ({
+          ...prev,
+          [selectedId]: (prev[selectedId] || 0) + 1,
+        }));
+      }
+      setSubmitted(true);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

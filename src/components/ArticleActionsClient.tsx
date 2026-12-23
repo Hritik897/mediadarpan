@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Bookmark, Mail, Share2 } from "lucide-react";
 
 export function ArticleShareRail({ title }: { title: string }) {
   const [copied, setCopied] = useState(false);
+  const [shareUrl, setShareUrl] = useState("");
 
-  const shareUrl =
-    typeof window !== "undefined" ? window.location.href : "https://kathmandupost.com";
+  useEffect(() => {
+    setShareUrl(window.location.href);
+  }, []);
 
   const copyLink = () => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {

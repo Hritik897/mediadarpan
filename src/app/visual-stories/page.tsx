@@ -1,9 +1,12 @@
 import React from "react";
 import { PageShell } from "@/components/PageShell";
-import { VISUAL_STORIES } from "@/data/articles";
+import { getPublishedVisualStories } from "@/lib/queries/cms";
 import { Camera } from "lucide-react";
 
-export default function VisualStoriesPage() {
+export const dynamic = "force-dynamic";
+
+export default async function VisualStoriesPage() {
+  const stories = await getPublishedVisualStories(24);
   return (
     <PageShell>
       <section className="kp-container pt-[24px] pb-[32px]">
@@ -13,7 +16,7 @@ export default function VisualStoriesPage() {
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {VISUAL_STORIES.map((story) => (
+          {stories.map((story) => (
             <article
               key={story.id}
               className="border border-[#e9e9e9] bg-white overflow-hidden"

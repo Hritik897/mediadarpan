@@ -1,7 +1,16 @@
 import React from "react";
 import Link from "next/link";
+import type { AdItem } from "@/lib/mysql-mappers";
+import { AdSlot } from "@/components/AdSlot";
 
-export function LeaderboardAdBand() {
+export function LeaderboardAdBand({ ad }: { ad?: AdItem | null }) {
+  if (ad) {
+    return (
+      <div className="kp-container">
+        <AdSlot ad={ad} variant="banner" />
+      </div>
+    );
+  }
   return (
     <section
       aria-label="Advertisement"
